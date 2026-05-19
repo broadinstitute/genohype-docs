@@ -1,0 +1,23 @@
+{
+  "name": "genohype-docs",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "scripts": {
+    "prepare:dev": "DOCGEN_MODE=dev node scripts/prepare-content.mjs",
+    "prepare:prod": "DOCGEN_MODE=prod node scripts/prepare-content.mjs",
+    "dev": "npm run prepare:dev && astro dev",
+    "build": "npm run prepare:prod && astro build",
+    "preview": "astro preview"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@astrojs/starlight": "^0.39.2",
+    "astro": "^6.3.5",
+    "fs-extra": "^11.3.5",
+    "playwright": "^1.60.0",
+    "rehype-mermaid": "^3.0.0"
+  }
+}
