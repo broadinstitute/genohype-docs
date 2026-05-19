@@ -76,6 +76,10 @@ async function main() {
     // Ensure all markdown files have frontmatter (docgen may produce files without it)
     await ensureFrontmatter(destDir, pkg);
 
+    // Fix duplicate titles: if frontmatter title differs from the first H1,
+    // use the H1 as the title and strip it from the body
+    await fixDuplicateTitles(destDir);
+
     // Count concepts
     const conceptsDir = path.join(destDir, 'concepts');
     const conceptCount = await countConcepts(conceptsDir);
@@ -137,6 +141,51 @@ package: "${pkg.name}"
 
 `;
     await fs.writeFile(filePath, frontmatter + content);
+  }
+}
+
+/**
+ * Fix duplicate titles in markdown files. Starlight renders the frontmatter
+ * title as the page heading. If the markdown body also starts with an H1,
+ * we get a double title. This function:
+ * 1. Uses the H1 as the frontmatter title (it's usually better than the filename-derived one)
+ * 2. Strips the H1 from the body
+ */
+async function fixDuplicateTitles(dir) {
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      await fixDuplicateTitles(fullPath);
+      continue;
+    }
+    if (!entry.name.endsWith('.md')) continue;
+
+    const content = await fs.readFile(fullPath, 'utf-8');
+    if (!content.trimStart().startsWith('---')) continue;
+
+    // Split frontmatter from body
+    const fmEnd = content.indexOf('---', content.indexOf('---') + 3);
+    if (fmEnd === -1) continue;
+    const frontmatterBlock = content.slice(0, fmEnd + 3);
+    const body = content.slice(fmEnd + 3);
+
+    // Check if body starts with an H1 (after optional whitespace)
+    const h1Match = body.match(/^\s*#\s+(.+)\n/);
+    if (!h1Match) continue;
+
+    const h1Title = h1Match[1].trim();
+
+    // Update frontmatter title to use the H1
+    const updatedFrontmatter = frontmatterBlock.replace(
+      /^title:\s*".*"$/m,
+      `title: "${h1Title.replace(/"/g, '\\"')}"`
+    );
+
+    // Strip the H1 line from the body
+    const updatedBody = body.replace(/^\s*#\s+.+\n/, '\n');
+
+    await fs.writeFile(fullPath, updatedFrontmatter + updatedBody);
   }
 }
 
