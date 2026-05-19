@@ -1,0 +1,15 @@
+:root {
+  --sl-content-width: 75rem;
+}
+
+/* Nested sidebar groups (Concepts, individual concept names): subtler style */
+details details .large {
+  font-weight: 400;
+  color: var(--sl-color-gray-3);
+  font-size: 0.875rem;
+}
+
+/* Individual concept groups (depth 2+): even subtler */
+details details details .large {
+  font-size: 0.8125rem;
+}

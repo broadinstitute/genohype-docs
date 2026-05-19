@@ -70,7 +70,11 @@ async function main() {
 
     // Ensure all markdown files have frontmatter (docgen may produce files without it)
     await ensureFrontmatter(destDir, pkg);
-    console.log(`  Copied docs for ${pkg.name} (${pkg.sections?.length || 0} sections)`);
+
+    // Count concepts
+    const conceptsDir = path.join(destDir, 'concepts');
+    const conceptCount = await countConcepts(conceptsDir);
+    console.log(`  Copied docs for ${pkg.name} (${pkg.sections?.length || 0} sections, ${conceptCount} concept docs)`);
   }
 
   // Create a welcome index page from the first package's overview, or use fallback
@@ -143,8 +147,14 @@ function generateSidebar(manifest) {
     categories[cat].push(pkg);
   }
 
-  // Use manifest sidebar category_order if available, otherwise sort alphabetically
-  const categoryOrder = manifest.sidebar?.category_order || Object.keys(categories).sort();
+  // Use manifest sidebar category_order if available, otherwise default order
+  const defaultOrder = ['Genomic Data', 'API', 'Tools'];
+  const categoryOrder = manifest.sidebar?.category_order ||
+    Object.keys(categories).sort((a, b) => {
+      const ia = defaultOrder.indexOf(a);
+      const ib = defaultOrder.indexOf(b);
+      return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    });
 
   for (const catName of categoryOrder) {
     const pkgs = categories[catName];
@@ -195,13 +205,69 @@ function buildPackageGroup(pkg) {
     }
   }
 
-  // Get icon from manifest sidebar config if available
+  // Scan for concept directories and add as collapsed groups
+  const conceptsDir = path.join(ASTRO_CONTENT_DIR, pkg.name, 'concepts');
+  if (fs.pathExistsSync(conceptsDir)) {
+    const conceptGroups = [];
+    const conceptDirs = fs.readdirSync(conceptsDir).filter(d =>
+      fs.statSync(path.join(conceptsDir, d)).isDirectory()
+    ).sort();
+
+    for (const conceptId of conceptDirs) {
+      const conceptPath = path.join(conceptsDir, conceptId);
+      const mdFiles = fs.readdirSync(conceptPath)
+        .filter(f => f.endsWith('.md'))
+        .sort((a, b) => {
+          // overview first, history last, rest alphabetical
+          const rank = f => f === 'overview.md' ? -1 : f === 'history.md' ? 1 : 0;
+          return rank(a) - rank(b) || a.localeCompare(b);
+        });
+
+      if (mdFiles.length === 0) continue;
+
+      // Read concept_title from first file's frontmatter
+      const firstFile = fs.readFileSync(path.join(conceptPath, mdFiles[0]), 'utf-8');
+      const titleMatch = firstFile.match(/concept_title:\s*"(.+?)"/);
+      const conceptTitle = titleMatch ? titleMatch[1] : conceptId.replace(/-/g, ' ');
+
+      conceptGroups.push({
+        label: conceptTitle,
+        collapsed: true,
+        items: mdFiles.map(f => ({
+          slug: `${pkg.name}/concepts/${conceptId}/${f.replace(/\.md$/, '')}`
+        }))
+      });
+    }
+
+    if (conceptGroups.length > 0) {
+      items.push({
+        label: 'Concepts',
+        collapsed: true,
+        items: conceptGroups
+      });
+    }
+  }
+
   const label = pkg.title || pkg.name;
 
   return {
     label,
     items
   };
+}
+
+async function countConcepts(conceptsDir) {
+  if (!await fs.pathExists(conceptsDir)) return 0;
+  let count = 0;
+  const dirs = await fs.readdir(conceptsDir);
+  for (const d of dirs) {
+    const full = path.join(conceptsDir, d);
+    if ((await fs.stat(full)).isDirectory()) {
+      const files = (await fs.readdir(full)).filter(f => f.endsWith('.md'));
+      count += files.length;
+    }
+  }
+  return count;
 }
 
 main().catch(err => {

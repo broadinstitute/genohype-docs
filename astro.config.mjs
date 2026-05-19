@@ -19,7 +19,8 @@ export default defineConfig({
   },
   integrations: [
     starlight({
-      title: 'Genohype Ecosystem',
+      title: 'Genohype',
+      customCss: ['./src/styles/custom.css'],
       sidebar,
       social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/broadinstitute/genohype' },
