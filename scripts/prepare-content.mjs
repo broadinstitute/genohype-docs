@@ -62,11 +62,16 @@ async function main() {
       continue;
     }
 
-    await fs.copy(srcDir, destDir, {
-      filter: (src) => {
-        return !src.includes('/images/') && !src.includes('/videos/');
+    await fs.copy(srcDir, destDir);
+
+    // Copy assets (images, videos, asciicasts) to public directory for static serving
+    const publicAssetsDir = `./public/docs/${pkg.name}`;
+    for (const assetDir of ['images', 'videos', 'asciicasts']) {
+      const assetSrc = path.join(srcDir, assetDir);
+      if (await fs.pathExists(assetSrc)) {
+        await fs.copy(assetSrc, path.join(publicAssetsDir, assetDir));
       }
-    });
+    }
 
     // Ensure all markdown files have frontmatter (docgen may produce files without it)
     await ensureFrontmatter(destDir, pkg);

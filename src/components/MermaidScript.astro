@@ -1,0 +1,260 @@
+---
+// MermaidScript.astro - Theme-aware Mermaid diagram renderer
+// Ported from grove-website Mermaid.astro, adapted for Starlight + rehype-mermaid pre-mermaid strategy
+---
+
+<script>
+  import mermaid from 'mermaid';
+
+  async function renderMermaid() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+    const themeVars = isDark ? {
+      background: 'transparent',
+      primaryColor: '#14121f',
+      primaryTextColor: '#c8c0a7',
+      primaryBorderColor: '#5a5278',
+      lineColor: '#5a5278',
+      textColor: '#c8c0a7',
+      clusterBkg: 'transparent',
+      clusterBorder: '#5a5278',
+      noteBkgColor: '#14121f',
+      noteTextColor: '#c8c0a7',
+      noteBorderColor: '#5a5278',
+      fontFamily: "ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace",
+    } : {
+      background: 'transparent',
+      primaryColor: '#ededf1',
+      primaryTextColor: '#1a1a1a',
+      primaryBorderColor: '#9a95b1',
+      lineColor: '#5a5278',
+      textColor: '#1a1a1a',
+      clusterBkg: 'transparent',
+      clusterBorder: '#9a95b1',
+      noteBkgColor: '#ededf1',
+      noteTextColor: '#1a1a1a',
+      noteBorderColor: '#9a95b1',
+      fontFamily: "ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace",
+    };
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      themeVariables: themeVars,
+      flowchart: {
+        padding: 50,
+        nodeSpacing: 50,
+        rankSpacing: 50,
+        curve: 'basis',
+        diagramPadding: 8,
+        subGraphTitleMargin: { top: 10, bottom: 10 },
+      },
+    });
+
+    // Handle pre.mermaid elements from rehype-mermaid pre-mermaid strategy
+    const preElements = document.querySelectorAll('pre.mermaid');
+
+    preElements.forEach((pre) => {
+      if (pre.classList.contains('mermaid-transformed')) return;
+
+      const source = pre.textContent || '';
+
+      const mermaidDiv = document.createElement('div');
+      mermaidDiv.className = 'mermaid';
+      mermaidDiv.setAttribute('data-mermaid-source', source);
+      mermaidDiv.textContent = source;
+
+      pre.replaceWith(mermaidDiv);
+    });
+
+    // Restore source for re-rendering (theme change)
+    const mermaidElements = document.querySelectorAll('.mermaid');
+    mermaidElements.forEach((element) => {
+      const source = element.getAttribute('data-mermaid-source');
+      if (source && element.getAttribute('data-processed')) {
+        element.innerHTML = '';
+        element.textContent = source;
+        element.removeAttribute('data-processed');
+      }
+    });
+
+    await mermaid.run({ querySelector: '.mermaid' });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', renderMermaid);
+  } else {
+    renderMermaid();
+  }
+
+  // Re-render on theme toggle
+  const observer = new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      if (mutation.type === 'attributes' && mutation.attributeName === 'data-theme') {
+        renderMermaid();
+        break;
+      }
+    }
+  });
+
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme'],
+  });
+
+  // Support Astro View Transitions
+  document.addEventListener('astro:after-swap', renderMermaid);
+</script>
+
+<style is:global>
+  .mermaid {
+    display: flex;
+    justify-content: center;
+    margin: 1.5rem 0;
+    background: transparent !important;
+  }
+
+  .mermaid svg {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .mermaid svg .cluster rect {
+    fill: transparent !important;
+  }
+
+  .mermaid svg .cluster {
+    padding: 20px !important;
+  }
+
+  .mermaid svg .cluster-label text {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+  }
+
+  /* Semantic node classes - Light mode */
+  .mermaid svg .errorNode rect,
+  .mermaid svg .errorNode circle,
+  .mermaid svg .errorNode polygon,
+  .mermaid svg .redNode rect,
+  .mermaid svg .redNode circle,
+  .mermaid svg .redNode polygon {
+    fill: rgba(205, 73, 115, 0.5) !important;
+  }
+
+  .mermaid svg .successNode rect,
+  .mermaid svg .successNode circle,
+  .mermaid svg .successNode polygon,
+  .mermaid svg .greenNode rect,
+  .mermaid svg .greenNode circle,
+  .mermaid svg .greenNode polygon {
+    fill: rgba(124, 150, 62, 0.5) !important;
+  }
+
+  .mermaid svg .warningNode rect,
+  .mermaid svg .warningNode circle,
+  .mermaid svg .warningNode polygon,
+  .mermaid svg .yellowNode rect,
+  .mermaid svg .yellowNode circle,
+  .mermaid svg .yellowNode polygon {
+    fill: rgba(187, 124, 60, 0.5) !important;
+  }
+
+  .mermaid svg .infoNode rect,
+  .mermaid svg .infoNode circle,
+  .mermaid svg .infoNode polygon,
+  .mermaid svg .blueNode rect,
+  .mermaid svg .blueNode circle,
+  .mermaid svg .blueNode polygon {
+    fill: rgba(82, 143, 185, 0.5) !important;
+  }
+
+  .mermaid svg .magentaNode rect,
+  .mermaid svg .magentaNode circle,
+  .mermaid svg .magentaNode polygon {
+    fill: rgba(160, 98, 136, 0.5) !important;
+  }
+
+  .mermaid svg .cyanNode rect,
+  .mermaid svg .cyanNode circle,
+  .mermaid svg .cyanNode polygon {
+    fill: rgba(71, 138, 119, 0.5) !important;
+  }
+
+  /* Light mode text */
+  .mermaid svg .errorNode text,
+  .mermaid svg .successNode text,
+  .mermaid svg .warningNode text,
+  .mermaid svg .infoNode text,
+  .mermaid svg .redNode text,
+  .mermaid svg .greenNode text,
+  .mermaid svg .yellowNode text,
+  .mermaid svg .blueNode text,
+  .mermaid svg .magentaNode text,
+  .mermaid svg .cyanNode text {
+    fill: #1a1a1a !important;
+  }
+
+  /* Semantic node classes - Dark mode */
+  [data-theme="dark"] .mermaid svg .errorNode rect,
+  [data-theme="dark"] .mermaid svg .errorNode circle,
+  [data-theme="dark"] .mermaid svg .errorNode polygon,
+  [data-theme="dark"] .mermaid svg .redNode rect,
+  [data-theme="dark"] .mermaid svg .redNode circle,
+  [data-theme="dark"] .mermaid svg .redNode polygon {
+    fill: rgba(199, 71, 111, 0.25) !important;
+  }
+
+  [data-theme="dark"] .mermaid svg .successNode rect,
+  [data-theme="dark"] .mermaid svg .successNode circle,
+  [data-theme="dark"] .mermaid svg .successNode polygon,
+  [data-theme="dark"] .mermaid svg .greenNode rect,
+  [data-theme="dark"] .mermaid svg .greenNode circle,
+  [data-theme="dark"] .mermaid svg .greenNode polygon {
+    fill: rgba(156, 167, 81, 0.25) !important;
+  }
+
+  [data-theme="dark"] .mermaid svg .warningNode rect,
+  [data-theme="dark"] .mermaid svg .warningNode circle,
+  [data-theme="dark"] .mermaid svg .warningNode polygon,
+  [data-theme="dark"] .mermaid svg .yellowNode rect,
+  [data-theme="dark"] .mermaid svg .yellowNode circle,
+  [data-theme="dark"] .mermaid svg .yellowNode polygon {
+    fill: rgba(217, 161, 95, 0.25) !important;
+  }
+
+  [data-theme="dark"] .mermaid svg .infoNode rect,
+  [data-theme="dark"] .mermaid svg .infoNode circle,
+  [data-theme="dark"] .mermaid svg .infoNode polygon,
+  [data-theme="dark"] .mermaid svg .blueNode rect,
+  [data-theme="dark"] .mermaid svg .blueNode circle,
+  [data-theme="dark"] .mermaid svg .blueNode polygon {
+    fill: rgba(88, 154, 199, 0.25) !important;
+  }
+
+  [data-theme="dark"] .mermaid svg .magentaNode rect,
+  [data-theme="dark"] .mermaid svg .magentaNode circle,
+  [data-theme="dark"] .mermaid svg .magentaNode polygon {
+    fill: rgba(197, 88, 164, 0.25) !important;
+  }
+
+  [data-theme="dark"] .mermaid svg .cyanNode rect,
+  [data-theme="dark"] .mermaid svg .cyanNode circle,
+  [data-theme="dark"] .mermaid svg .cyanNode polygon {
+    fill: rgba(95, 180, 156, 0.25) !important;
+  }
+
+  /* Dark mode text */
+  [data-theme="dark"] .mermaid svg .errorNode text,
+  [data-theme="dark"] .mermaid svg .successNode text,
+  [data-theme="dark"] .mermaid svg .warningNode text,
+  [data-theme="dark"] .mermaid svg .infoNode text,
+  [data-theme="dark"] .mermaid svg .redNode text,
+  [data-theme="dark"] .mermaid svg .greenNode text,
+  [data-theme="dark"] .mermaid svg .yellowNode text,
+  [data-theme="dark"] .mermaid svg .blueNode text,
+  [data-theme="dark"] .mermaid svg .magentaNode text,
+  [data-theme="dark"] .mermaid svg .cyanNode text {
+    fill: #f5f5f5 !important;
+  }
+</style>

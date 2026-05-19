@@ -1,0 +1,279 @@
+---
+// AsciinemaScript.astro - Client-side renderer for Asciinema recordings
+// Ported from grove-website Asciinema.astro, adapted for Starlight Expressive Code DOM
+---
+
+<script>
+  import * as AsciinemaPlayer from 'asciinema-player';
+
+  const INIT_KEY = Symbol.for('asciinema-init');
+  const playerInstances = new WeakMap();
+  const playerStates = new WeakMap<Element, boolean>();
+  let visibilityObserver: IntersectionObserver | null = null;
+
+  function getVisibilityObserver() {
+    if (!visibilityObserver) {
+      visibilityObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            const player = playerInstances.get(entry.target);
+            if (!player) return;
+
+            const isPlaying = playerStates.get(entry.target) || false;
+
+            if (entry.isIntersecting && !isPlaying) {
+              player.play();
+              playerStates.set(entry.target, true);
+            } else if (!entry.isIntersecting && isPlaying) {
+              player.pause();
+              playerStates.set(entry.target, false);
+            }
+          });
+        },
+        { threshold: 0.2, rootMargin: '50px 0px 50px 0px' }
+      );
+    }
+    return visibilityObserver;
+  }
+
+  function getPlayerOptions(otherConfig: Record<string, unknown>, autoPlayOverride: boolean) {
+    const currentTheme = document.documentElement.getAttribute('data-theme');
+    const defaultTheme = currentTheme === 'light' ? 'floraverse-dawn' : 'floraverse-twilight';
+
+    const { loop = true, autoPlay: _ignored, ...restConfig } = otherConfig as { loop?: boolean; autoPlay?: unknown } & Record<string, unknown>;
+
+    return {
+      terminalFontFamily: "ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace",
+      theme: defaultTheme,
+      autoPlay: autoPlayOverride,
+      loop,
+      ...restConfig,
+    };
+  }
+
+  function createPlayerWithVisibility(src: string, playerDiv: HTMLElement, otherConfig: Record<string, unknown>, observeElement?: HTMLElement) {
+    const { static: isStatic, autoPlay, ...restConfig } = otherConfig as { static?: boolean; autoPlay?: boolean | string } & Record<string, unknown>;
+
+    let shouldAutoPlayLib = false;
+    let useObserver = false;
+
+    if (isStatic) {
+      playerDiv.classList.add('asciinema-static');
+    } else if (autoPlay === 'always') {
+      shouldAutoPlayLib = true;
+    } else if (autoPlay === false) {
+      // Manual mode
+    } else {
+      useObserver = true;
+    }
+
+    const playerOptions = getPlayerOptions(restConfig, shouldAutoPlayLib);
+    const player = AsciinemaPlayer.create(src, playerDiv, playerOptions);
+
+    if (useObserver) {
+      const elementToObserve = observeElement || playerDiv;
+      playerInstances.set(elementToObserve, player);
+      playerStates.set(elementToObserve, false);
+      getVisibilityObserver().observe(elementToObserve);
+    }
+
+    return player;
+  }
+
+  function renderAsciinema() {
+    // Look for Expressive Code containers with asciinema language
+    // Expressive Code wraps in: <div class="expressive-code"><figure data-language="asciinema">...
+    const ecBlocks = document.querySelectorAll('.expressive-code:has(figure[data-language="asciinema"])');
+    // Also support grove-website style containers as fallback
+    const groveBlocks = document.querySelectorAll('.code-block-container[data-lang="asciinema"]');
+
+    const allBlocks = [...ecBlocks, ...groveBlocks];
+
+    allBlocks.forEach((container) => {
+      const el = container as HTMLElement;
+      if (el.dataset.rendered) return;
+
+      const codeElement = container.querySelector('code');
+      if (!codeElement) return;
+
+      try {
+        const config = JSON.parse(codeElement.textContent || '{}');
+        if (!config.src) {
+          console.error('Asciinema block is missing "src" attribute.', container);
+          return;
+        }
+
+        const { src, viewbox, ...otherConfig } = config;
+
+        let outerContainer: HTMLElement;
+        let playerDiv: HTMLElement;
+
+        if (viewbox) {
+          outerContainer = document.createElement('div');
+          outerContainer.className = 'asciinema-player-container asciinema-viewbox-container';
+
+          playerDiv = document.createElement('div');
+          playerDiv.className = 'asciinema-viewbox-inner';
+
+          const zoom = viewbox.zoom || 1;
+          const x = viewbox.x ?? 50;
+          const y = viewbox.y ?? 50;
+
+          playerDiv.style.transform = `scale(${zoom})`;
+          playerDiv.style.transformOrigin = `${x}% ${y}%`;
+
+          outerContainer.appendChild(playerDiv);
+        } else {
+          playerDiv = document.createElement('div');
+          playerDiv.className = 'asciinema-player-container';
+          outerContainer = playerDiv;
+        }
+
+        playerDiv.dataset.asciinemaConfig = JSON.stringify(config);
+
+        const observeElement = viewbox ? outerContainer : playerDiv;
+        createPlayerWithVisibility(src, playerDiv, otherConfig, observeElement);
+
+        playerDiv.dataset.rendered = 'true';
+        container.replaceWith(outerContainer);
+
+      } catch (error) {
+        console.error('Failed to parse Asciinema JSON config:', error, container);
+      }
+    });
+  }
+
+  function reRenderAsciinemaPlayers() {
+    const players = document.querySelectorAll('[data-asciinema-config]');
+
+    players.forEach((playerDiv) => {
+      try {
+        const config = JSON.parse((playerDiv as HTMLElement).dataset.asciinemaConfig || '{}');
+        const { src, viewbox, ...otherConfig } = config;
+
+        const isViewbox = playerDiv.classList.contains('asciinema-viewbox-inner');
+        const observeElement = isViewbox ? playerDiv.parentElement : playerDiv;
+
+        if (observeElement) {
+          getVisibilityObserver().unobserve(observeElement);
+          playerInstances.delete(observeElement);
+          playerStates.delete(observeElement);
+        }
+
+        playerDiv.innerHTML = '';
+        createPlayerWithVisibility(src, playerDiv as HTMLElement, otherConfig, isViewbox ? observeElement as HTMLElement : undefined);
+
+      } catch (error) {
+        console.error('Failed to re-render Asciinema player:', error, playerDiv);
+      }
+    });
+  }
+
+  if (!window[INIT_KEY]) {
+    window[INIT_KEY] = true;
+
+    document.addEventListener('astro:page-load', renderAsciinema);
+
+    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+      renderAsciinema();
+    }
+
+    const themeObserver = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === 'attributes' && mutation.attributeName === 'data-theme') {
+          reRenderAsciinemaPlayers();
+          break;
+        }
+      }
+    });
+
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+  }
+</script>
+
+<style is:global>
+  @import 'asciinema-player/dist/bundle/asciinema-player.css';
+
+  .asciinema-player-container {
+    margin: 1.5rem 0;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    max-width: 100%;
+  }
+
+  .asciinema-player-container .ap-wrapper {
+    max-width: 100% !important;
+  }
+
+  .asciinema-viewbox-container {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .asciinema-viewbox-inner .ap-wrapper {
+    max-width: none !important;
+  }
+
+  .asciinema-static .ap-play-button,
+  .asciinema-static .ap-start-button {
+    display: none !important;
+  }
+
+  /* Floraverse Dawn - Light theme */
+  .asciinema-player-theme-floraverse-dawn {
+    --term-color-foreground: #716c5d;
+    --term-color-background: #f3f3f6;
+    --term-color-0: #ededf1;
+    --term-color-1: #db7e9e;
+    --term-color-2: #7c963e;
+    --term-color-3: #bb7c3c;
+    --term-color-4: #528fb9;
+    --term-color-5: #a06288;
+    --term-color-6: #478a77;
+    --term-color-7: #7d7868;
+    --term-color-8: #9a95b1;
+    --term-color-9: #cd4973;
+    --term-color-10: #7d8640;
+    --term-color-11: #9a7141;
+    --term-color-12: #5290ba;
+    --term-color-13: #ab4b8e;
+    --term-color-14: #478a77;
+    --term-color-15: #5b5850;
+  }
+
+  /* Floraverse Twilight - Dark theme */
+  .asciinema-player-theme-floraverse-twilight {
+    --term-color-foreground: #c8c0a7;
+    --term-color-background: #0a0810;
+    --term-color-0: #14121f;
+    --term-color-1: #8c3858;
+    --term-color-2: #566929;
+    --term-color-3: #c78440;
+    --term-color-4: #3b6a8a;
+    --term-color-5: #a3648a;
+    --term-color-6: #5fb49c;
+    --term-color-7: #b4ad97;
+    --term-color-8: #5a5278;
+    --term-color-9: #c7476f;
+    --term-color-10: #9ca751;
+    --term-color-11: #d9a15f;
+    --term-color-12: #589ac7;
+    --term-color-13: #c558a4;
+    --term-color-14: #5fb49c;
+    --term-color-15: #e6e0cc;
+  }
+
+  .asciinema-player-container .ap-line,
+  .asciinema-player-container .ap-terminal {
+    font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace !important;
+  }
+
+  .asciinema-player-container .ap-bright,
+  .asciinema-player-container [class*="ap-bright"] {
+    font-weight: 500 !important;
+  }
+</style>

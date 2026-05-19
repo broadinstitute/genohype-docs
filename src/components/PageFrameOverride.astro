@@ -1,0 +1,16 @@
+---
+// PageFrameOverride.astro - Wraps Starlight's PageFrame to inject global scripts
+// This component overrides Starlight's PageFrame to add Mermaid and Asciinema support
+import type { Props } from '@astrojs/starlight/props';
+import Default from '@astrojs/starlight/components/PageFrame.astro';
+import MermaidScript from './MermaidScript.astro';
+import AsciinemaScript from './AsciinemaScript.astro';
+---
+
+<Default {...Astro.props}>
+  <slot name="header" slot="header" />
+  <slot name="sidebar" slot="sidebar" />
+  <slot />
+</Default>
+<MermaidScript />
+<AsciinemaScript />

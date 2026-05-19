@@ -13,3 +13,78 @@ details details .large {
 details details details .large {
   font-size: 0.8125rem;
 }
+
+/* ===== CLI Reference Terminal Styling ===== */
+.terminal {
+  background-color: var(--sl-color-bg-nav);
+  font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  padding: 1rem 1.25rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  white-space: pre;
+  border: 1px solid var(--sl-color-gray-5);
+  margin: 1rem 0;
+}
+
+.term-bold {
+  font-weight: bold;
+}
+
+.term-underline {
+  text-decoration: underline;
+}
+
+/* ===== Themed Media (Dark/Light Image Switching) ===== */
+.themed-image-wrapper,
+.themed-video-wrapper {
+  display: inline-block;
+}
+
+.themed-image-light,
+.themed-video-light {
+  display: inline;
+}
+
+.themed-image-dark,
+.themed-video-dark {
+  display: none;
+}
+
+[data-theme="dark"] .themed-image-light,
+[data-theme="dark"] .themed-video-light {
+  display: none;
+}
+
+[data-theme="dark"] .themed-image-dark,
+[data-theme="dark"] .themed-video-dark {
+  display: inline;
+}
+
+/* ===== Image/Code Captions ===== */
+figure {
+  margin: 1.5rem 0;
+}
+
+figure img {
+  display: block;
+  max-width: 100%;
+  border-radius: 0.5rem;
+}
+
+figcaption {
+  font-size: 0.875rem;
+  color: var(--sl-color-gray-3);
+  text-align: center;
+  margin-top: 0.5rem;
+  font-style: italic;
+}
+
+figure.code-figure {
+  margin: 1.5rem 0;
+}
+
+figure.code-figure figcaption {
+  margin-top: 0.25rem;
+}
